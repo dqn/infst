@@ -253,7 +253,9 @@ fn validate_or_search_offsets(
         if let Some(ref found_offsets) = offsets {
             debug!("Signature-based offset detection successful!");
             // Save to cache for next startup
-            if let Some(version) = game_version {
+            if let Some(version) = game_version
+                && found_offsets.is_valid()
+            {
                 save_offsets_to_cache(version, found_offsets);
             }
         }
@@ -350,10 +352,16 @@ fn run_tracking_session(
         warn!("Failed to load unlock state: {}", e);
     }
 
-    println!("Ready to track. Waiting for plays...");
-
-    // Run tracker loop
-    if let Err(e) = infst.run(process, shutdown.as_atomic()) {
+    let result = if infst.offsets().has_gameplay_offsets() {
+        println!("Ready to track. Waiting for plays...");
+        infst.run(process, shutdown.as_atomic())
+    } else {
+        println!("This game version is only partly supported: individual plays are not recorded.");
+        println!("New lamps, EX scores and miss counts are still saved to tracker.tsv.");
+        println!("Run `infst sync` to send them to the web service.");
+        infst.run_scores_only(process, shutdown.as_atomic())
+    };
+    if let Err(e) = result {
         error!("Tracker error: {}", e);
     }
 

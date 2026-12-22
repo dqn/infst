@@ -104,7 +104,8 @@ pub fn builtin_signatures() -> OffsetSignatureSet {
                     addend: -0xD5BC,
                 }],
             },
-            // JudgeData reset routine; displacement is relative to its third MOV.
+            // Any one landmark locates a structure, and all that match must agree.
+            // JudgeData: reset routine (its third MOV), then two result readers.
             OffsetSignatureEntry {
                 name: "judgeData".to_string(),
                 signatures: vec![CodeSignature {
@@ -114,7 +115,24 @@ pub fn builtin_signatures() -> OffsetSignatureSet {
                     instr_len: 7,
                     deref: false,
                     addend: 0,
-                }],
+                },
+                    CodeSignature {
+                        pattern: "44 8B 05 ?? ?? ?? ?? 44 03 05 ?? ?? ?? ?? EB 0C 48 8D 04 9B 44 8B 84 81".to_string(),
+                        instr_offset: 0,
+                        disp_offset: 3,
+                        instr_len: 7,
+                        deref: false,
+                        addend: -0x14,
+                    },
+                    CodeSignature {
+                        pattern: "8B 15 ?? ?? ?? ?? 03 15 ?? ?? ?? ?? EB 07 8B 94 99".to_string(),
+                        instr_offset: 0,
+                        disp_offset: 2,
+                        instr_len: 6,
+                        deref: false,
+                        addend: -0x2C,
+                    },
+                ],
             },
             // P1 settings branch; the trailing JMP distinguishes the similar P2 code.
             OffsetSignatureEntry {
@@ -128,7 +146,7 @@ pub fn builtin_signatures() -> OffsetSignatureSet {
                     addend: 0x4,
                 }],
             },
-            // PlayData result write.
+            // PlayData: three writes of the result.
             OffsetSignatureEntry {
                 name: "playData".to_string(),
                 signatures: vec![CodeSignature {
@@ -138,19 +156,24 @@ pub fn builtin_signatures() -> OffsetSignatureSet {
                     instr_len: 7,
                     deref: false,
                     addend: 0,
-                }],
-            },
-            // CurrentSong initialization; the chart tuple is 0x120 bytes after the base.
-            OffsetSignatureEntry {
-                name: "currentSong".to_string(),
-                signatures: vec![CodeSignature {
-                    pattern: "48 8D 2D ?? ?? ?? ?? 48 89 6C 24 60 33 F6 89 35".to_string(),
-                    instr_offset: 0,
-                    disp_offset: 3,
-                    instr_len: 7,
-                    deref: false,
-                    addend: 0x120,
-                }],
+                },
+                    CodeSignature {
+                        pattern: "89 1D ?? ?? ?? ?? BB FF FF FF FF 8B 00 89 05 ?? ?? ?? ?? 48 8B 45".to_string(),
+                        instr_offset: 0,
+                        disp_offset: 2,
+                        instr_len: 6,
+                        deref: false,
+                        addend: -0x8,
+                    },
+                    CodeSignature {
+                        pattern: "89 05 ?? ?? ?? ?? 8B 44 24 3C 89 05 ?? ?? ?? ?? 8B 44 24 40".to_string(),
+                        instr_offset: 0,
+                        disp_offset: 2,
+                        instr_len: 6,
+                        deref: false,
+                        addend: -0x14,
+                    },
+                ],
             },
         ],
     }

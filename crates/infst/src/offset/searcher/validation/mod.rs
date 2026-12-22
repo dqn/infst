@@ -3,7 +3,6 @@
 //! This module provides validation logic for verifying that candidate addresses
 //! actually point to valid game data structures.
 
-mod current_song;
 mod data_map;
 mod judge;
 mod play;
@@ -17,7 +16,6 @@ use crate::process::ReadMemory;
 
 use super::constants::*;
 
-pub use current_song::validate_current_song_address;
 pub use data_map::{validate_data_map_address, validate_data_map_node};
 pub use judge::validate_judge_data_candidate;
 pub use play::{validate_play_data_address, validate_play_settings_at};
@@ -48,14 +46,6 @@ pub trait OffsetValidation: ReadMemory {
         Self: Sized,
     {
         validate_play_data_address(self, addr)
-    }
-
-    /// Validate if an address contains valid CurrentSong data.
-    fn validate_current_song_address(&self, addr: u64) -> bool
-    where
-        Self: Sized,
-    {
-        validate_current_song_address(self, addr)
     }
 
     /// Validate data_map address.
@@ -115,11 +105,6 @@ pub fn validate_signature_offsets<R: ReadMemory>(reader: &R, offsets: &OffsetsCo
         debug!("Validation failed: play_data is zero");
         return false;
     }
-    if offsets.current_song == 0 {
-        debug!("Validation failed: current_song is zero");
-        return false;
-    }
-
     // Validate song list
     let stride = if offsets.song_entry_size > 0 {
         offsets.song_entry_size
@@ -128,8 +113,9 @@ pub fn validate_signature_offsets<R: ReadMemory>(reader: &R, offsets: &OffsetsCo
     };
     let song_count = count_songs_at_address(reader, offsets.song_list, stride);
     let has_enough_songs = song_count >= MIN_EXPECTED_SONGS;
-    let is_new_version =
-        song_count >= 1 && validate_new_version_text_table(reader, offsets.song_list);
+    // A detected layout has already been checked against the table's records.
+    let is_new_version = offsets.entry_layout.is_some()
+        || (song_count >= 1 && validate_new_version_text_table(reader, offsets.song_list));
 
     if !has_enough_songs && !is_new_version {
         debug!(
@@ -166,18 +152,6 @@ pub fn validate_signature_offsets<R: ReadMemory>(reader: &R, offsets: &OffsetsCo
         return false;
     }
     debug!("Play data validation passed at 0x{:X}", offsets.play_data);
-
-    if !validate_current_song_address(reader, offsets.current_song) {
-        debug!(
-            "Current song validation failed at 0x{:X}",
-            offsets.current_song
-        );
-        return false;
-    }
-    debug!(
-        "Current song validation passed at 0x{:X}",
-        offsets.current_song
-    );
 
     // Validate data_map if present
     if offsets.data_map != 0 && !validate_data_map_address(reader, offsets.data_map) {
@@ -248,19 +222,6 @@ pub fn validate_signature_offsets<R: ReadMemory>(reader: &R, offsets: &OffsetsCo
         return false;
     }
 
-    let current_song_delta = signed_distance(offsets.current_song, offsets.judge_data);
-    if !within_range(
-        current_song_delta,
-        JUDGE_TO_CURRENT_SONG,
-        CURRENT_SONG_SEARCH_RANGE as u64,
-    ) {
-        debug!(
-            "Relative distance validation failed: current_song - judge_data = 0x{:X} (expected ~0x{:X})",
-            current_song_delta, JUDGE_TO_CURRENT_SONG
-        );
-        return false;
-    }
-
     debug!("All offset validations passed");
     true
 }
@@ -277,7 +238,6 @@ pub fn validate_basic_memory_access<R: ReadMemory>(
         || offsets.judge_data == 0
         || offsets.play_settings == 0
         || offsets.play_data == 0
-        || offsets.current_song == 0
     {
         debug!("Basic validation failed: some required offsets are zero");
         return false;
@@ -312,14 +272,6 @@ pub fn validate_basic_memory_access<R: ReadMemory>(
         debug!(
             "Basic validation failed: cannot read play_data at 0x{:X}",
             offsets.play_data
-        );
-        return false;
-    }
-
-    if reader.read_bytes(offsets.current_song, 16).is_err() {
-        debug!(
-            "Basic validation failed: cannot read current_song at 0x{:X}",
-            offsets.current_song
         );
         return false;
     }
@@ -413,18 +365,5 @@ mod tests {
             .build();
 
         assert!(validate_play_data_address(&reader, 0x1000));
-    }
-
-    #[test]
-    fn test_validate_current_song() {
-        let reader = MockMemoryBuilder::new()
-            .base(0x1000)
-            .with_size(0x100)
-            .write_i32(0, 2500) // song_id
-            .write_i32(4, 5) // difficulty
-            .write_i32(8, 500) // field3
-            .build();
-
-        assert!(validate_current_song_address(&reader, 0x1000));
     }
 }

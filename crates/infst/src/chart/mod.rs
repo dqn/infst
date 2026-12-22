@@ -6,6 +6,7 @@
 //! - `SongInfo` - song metadata
 //! - `UnlockData` - unlock state management
 
+mod current;
 mod difficulty;
 mod encoding_fixes;
 mod song;
@@ -13,6 +14,7 @@ mod text_table;
 mod types;
 mod unlock;
 
+pub use current::{CurrentChart, find_current_chart};
 pub use difficulty::*;
 pub use encoding_fixes::*;
 pub use song::*;

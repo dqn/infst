@@ -28,6 +28,7 @@
 //! println!("{}", json.format_row(&play_data));
 //! ```
 
+mod alignment;
 mod comparison;
 mod console;
 mod format;
@@ -52,6 +53,8 @@ pub use json::{JudgeJson, PlayDataJson, format_json_entry};
 
 // Re-export console functions
 pub use console::{format_play_data_console, format_play_summary};
+
+pub use alignment::verify_score_alignment;
 
 // Re-export comparison types and functions
 pub use comparison::{PersonalBestComparison, compare_with_personal_best};

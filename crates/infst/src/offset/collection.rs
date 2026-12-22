@@ -11,6 +11,8 @@ pub struct OffsetsCollection {
     pub play_data: u64,
     pub play_settings: u64,
     pub unlock_data: u64,
+    /// Last known address, for diagnostics. Updates move it, so tracking looks the
+    /// chart up with [`crate::chart::find_current_chart`] each time.
     pub current_song: u64,
     /// Song entry table address (records laid out as in `entry_layout`).
     /// When non-zero, use this instead of song_list for database loading.
@@ -37,7 +39,11 @@ impl OffsetsCollection {
             && self.play_data != 0
             && self.play_settings != 0
             && self.unlock_data != 0
-            && self.current_song != 0
+    }
+
+    /// Check if individual plays can be followed, not only the stored bests
+    pub fn has_gameplay_offsets(&self) -> bool {
+        self.has_state_detection_offsets() && self.play_data != 0
     }
 
     /// Check if offsets required for state detection are valid

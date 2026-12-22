@@ -1,8 +1,10 @@
 //! A song's score-map ID is stored after its metadata, where the next record
 //! begins. Reading the ID in front of the title shifts every score by one song.
-use infst::chart::fetch_song_database_from_memory_scan;
+use infst::chart::{SongInfo, fetch_song_database_from_memory_scan};
+use infst::export::verify_score_alignment;
 use infst::process::MockMemoryReader;
-use infst::{OffsetSearcher, chart::read_text_table};
+use infst::{Difficulty, OffsetSearcher, ScoreMap, chart::read_text_table};
+use std::collections::HashMap;
 
 const BASE: u64 = 0x140000000;
 const STRIDE: usize = 0x730;
@@ -59,4 +61,43 @@ fn export_and_tracking_ids_agree_with_sync() {
         assert_eq!(bulk[&entry.game_id].title.as_ref(), entry.title);
         assert_eq!(bulk[&entry.game_id].levels, entry.levels);
     }
+}
+
+/// 100 songs whose note counts vary, each played at 90% of its own maximum.
+fn played_songs(id_shift: u32) -> (HashMap<u32, SongInfo>, ScoreMap) {
+    let (mut songs, mut scores) = (HashMap::new(), ScoreMap::new());
+    for id in 1000..1100u32 {
+        let notes = 400 + (id * 7919) % 1600;
+        let mut song = SongInfo {
+            id,
+            ..Default::default()
+        };
+        song.levels[Difficulty::SpA as usize] = 11;
+        song.total_notes[Difficulty::SpA as usize] = notes;
+        songs.insert(id, song);
+        scores
+            .get_or_insert(id + id_shift)
+            .set_score(Difficulty::SpA, notes * 2 * 9 / 10);
+    }
+    (songs, scores)
+}
+
+#[test]
+fn accepts_scores_listed_under_their_own_songs() {
+    let (songs, scores) = played_songs(0);
+    verify_score_alignment(&songs, &scores).unwrap();
+}
+
+#[test]
+fn refuses_scores_listed_under_other_songs() {
+    let (songs, scores) = played_songs(1);
+    let error = verify_score_alignment(&songs, &scores).unwrap_err();
+    assert!(error.to_string().contains("impossible"), "{error}");
+}
+
+#[test]
+fn tolerates_an_isolated_anomaly() {
+    let (songs, mut scores) = played_songs(0);
+    scores.get_or_insert(1000).set_score(Difficulty::SpA, 9999);
+    verify_score_alignment(&songs, &scores).unwrap();
 }

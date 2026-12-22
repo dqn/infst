@@ -276,7 +276,9 @@ impl Infst {
 
     /// Export tracker data to TSV file
     ///
+    /// Leaves an existing file untouched when scores do not fit their songs.
     pub fn export_tracker_tsv<P: AsRef<Path>>(&self, path: P) -> Result<()> {
+        crate::export::verify_score_alignment(&self.game_data.song_db, &self.game_data.score_map)?;
         crate::export::export_tracker_tsv(
             path,
             &self.game_data.song_db,

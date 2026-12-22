@@ -129,13 +129,21 @@ pub fn search_offsets_with_retry(
 
         let mut searcher = OffsetSearcher::new(reader);
 
-        match searcher.search_all_with_signatures(&signatures) {
-            Ok(mut offsets) => {
+        match searcher.search_tracking_offsets(&signatures) {
+            Ok((mut offsets, Err(e))) => {
+                // Code does not change while the game runs, so retrying cannot help.
+                warn!("Gameplay state not found: {e}");
+                if let Some(version) = game_version {
+                    offsets.version = version.clone();
+                }
+                return Ok(Some(offsets));
+            }
+            Ok((mut offsets, Ok(()))) => {
                 if let Some(version) = game_version {
                     offsets.version = version.clone();
                 }
 
-                // search_all_with_signatures validates song metadata and resolves
+                // search_tracking_offsets validates song metadata and resolves
                 // unique gameplay code references
                 // so we only need to check that all offsets are non-zero
                 if offsets.is_valid() {

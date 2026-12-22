@@ -47,6 +47,8 @@ pub fn run(output: Option<&str>, format: ExportFormat, pid: Option<u32>) -> Resu
     let score_map = ScoreMap::load_from_memory(&reader, offsets.data_map, &song_db)?;
     eprintln!("Loaded {} score entries", score_map.len());
 
+    infst::export::verify_score_alignment(&song_db, &score_map)?;
+
     // Generate output based on format
     let content = match format {
         ExportFormat::Tsv => generate_tracker_tsv(&song_db, &unlock_db, &score_map),

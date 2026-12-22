@@ -74,17 +74,6 @@ pub const PLAY_SETTINGS_TO_PLAY_DATA: u64 = 0x2D0;
 /// Historical variation is ~0x30 (48 bytes). Using 256 bytes for margin.
 pub const PLAY_DATA_SEARCH_RANGE: usize = 0x100;
 
-/// Expected offset: currentSong - judgeData ≈ 0x1E4
-///
-/// Historical variation: ±0x10 (16 bytes)
-/// - bm2dx-1 and bm2dx-2: 0x1E4 (same value)
-pub const JUDGE_TO_CURRENT_SONG: u64 = 0x1E4;
-
-/// Search range for currentSong (±256 bytes)
-///
-/// This is ~16x the measured variation to ensure reliable detection.
-pub const CURRENT_SONG_SEARCH_RANGE: usize = 0x100;
-
 // ============================================================================
 // DataMap validation
 // ============================================================================

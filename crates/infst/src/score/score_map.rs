@@ -24,7 +24,7 @@ const MAX_LIST_DEPTH: usize = 1000;
 pub const DATA_MAP_HASH_BUCKET_SENTINEL: u64 = 0x494fdce0;
 
 /// Score data for a single song (all difficulties)
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ScoreData {
     pub song_id: u32,
     /// Lamp for each difficulty: SPB, SPN, SPH, SPA, SPL, DPB, DPN, DPH, DPA, DPL
@@ -107,7 +107,7 @@ impl ListNode {
 }
 
 /// Map of song scores loaded from INFINITAS memory
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ScoreMap {
     scores: HashMap<u32, ScoreData>,
 }

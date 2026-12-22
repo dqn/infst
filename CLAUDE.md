@@ -248,10 +248,13 @@ API はべき等のため、何度実行しても安全。
    - 第1段階: `"5.1.1."` パターン検索 + 同期用テーブルのレイアウト・曲数検証。未検出時は従来の song count バリデーション
    - 第2段階（フォールバック）: `[song_id=1001, folder=43]` パターン検索
    - 検出後: **entry stride 自動検出**（次の有効エントリまでの距離を動的計算）
-2. **JudgeData / PlaySettings / PlayData / CurrentSong**: PE の実行可能セクション内でシグネチャを検索し、RIP 相対参照から位置を解決する。候補が一意でなければエラーにする
-3. **DataMap/UnlockData**: パターン検索
+2. **JudgeData / PlaySettings / PlayData**: PE の実行可能セクション内でシグネチャを検索し、RIP 相対参照から位置を解決する。構造体ごとに複数の目印を持ち、1 つでも一致すればよいが、一致したものが別々の位置を指したらエラーにする
+3. **CurrentSong**: 位置を固定しない。`find_current_chart` が JudgeData 以降 0x800 バイトから、曲 ID・難易度・ノーツ数が曲データベースと一致する場所を毎回探す（後述）
+4. **DataMap/UnlockData**: パターン検索
 
-キャッシュ再利用時もプレイデータの参照先を再検出し、4 つの位置すべてを照合する。更新対応時は [メモリレイアウト対応手順](docs/memory-layouts.md) に従い、ゲームのリザルトと実値を照合する。
+スコアデータ（1・4）とプレイ状態（2・3）は別々に検出する。プレイ状態だけが見つからない場合、追跡は `run_scores_only` に切り替わり、ゲームが保存した自己ベストの変化を `tracker.tsv` に記録し続ける。
+
+キャッシュ再利用時もプレイデータの参照先を再検出し、3 つの位置すべてを照合する。更新対応時は [メモリレイアウト対応手順](docs/memory-layouts.md) に従い、ゲームのリザルトと実値を照合する。
 
 ### Entry Stride 自動検出
 
@@ -298,27 +301,11 @@ API はべき等のため、何度実行しても安全。
 |---------|-----------|----------------|-------------|--------|
 | 1 (2025122400) | 0x3F0 (1008) | 0x270 | 0x000 | title-first |
 | 2 (2026012800) | 0x4B0 (1200) | 0x330 | 0x000 | title-first (3 fields added) |
-| 3 (2016051600) | 0x630 (1584) | 0x000 | 0x180 | song_id-first, score embedded |
+| 3 (2016051600) | 0x630 (1584) | 0x628 | 0x178 | metadata-first, song_id last, score embedded |
 
-Version 3 のフィールドレイアウト:
+Version 3 以降のフィールド位置は `EntryLayout::supported()` が定義する。レコードは song_id と folder で**終わる**。その直後は次の曲のデータなので、ID を後ろのタイトルと組み合わせると、スコアが 1 曲ずつずれる。
 
-| Offset | Size | Field |
-|--------|------|-------|
-| 0x000 | 4 | song_id (i32) |
-| 0x004 | 4 | folder (i32) |
-| 0x008 | 22 | identifier (ASCII + 0xFF88 marker) |
-| 0x180 | 64 | title (Shift-JIS) |
-| 0x1C0 | 64 | unknown |
-| 0x200 | 64 | title_english (Shift-JIS) |
-| 0x240 | 64 | genre (Shift-JIS) |
-| 0x280 | 64 | unknown |
-| 0x2C0 | 64 | artist (Shift-JIS) |
-| 0x360 | 10 | levels (SPB,SPN,SPH,SPA,SPL,DPB,DPN,DPH,DPA,DPL) |
-| 0x378 | 80 | **BPM** (10 x u32, 8-byte stride; same value for all diffs) |
-| 0x3F0 | 40 | ex_scores (10 x u32, embedded) |
-| 0x430 | - | clear_lamps, DJ points, etc. |
-
-**注意**: 0x378 は BPM であり、total_notes ではない（全難易度が同一値 = BPM）。per-difficulty の total_notes はエントリ内に存在しない。0x020-0x17F は全て zeros。
+0x370 は BPM であり、total_notes ではない（全難易度が同一値）。
 
 ### 新バージョン対応時
 
@@ -338,35 +325,19 @@ Version 3 のフィールドレイアウト:
 - **all zeros の許容は危険**: 間違ったアドレスでも zeros が入っている可能性があるため、オフセット検索時は拒否する
 - **定数値はバージョンごとに検証**: 新バージョン対応時は必ず実際の値と比較して更新
 - **エントリサイズはハードコードしない**: `detect_entry_stride()` で自動検出し、`OffsetsCollection.song_entry_size` に保存する。イテレーション stride はこの値を使う
-- **構造体レイアウトは大幅に変わり得る**: Version 3 で song_id が末尾(0x270)から先頭(0x000)に移動し、score data がエントリ内に統合された。`"5.1.1."` パターンも SongList から離れた位置に移動し、フォールバック検索(`[song_id=1001, folder]` パターン)が必須になった
+- **構造体レイアウトは大幅に変わり得る**: Version 3 でフィールドの並びが変わり、score data がエントリ内に統合された。`"5.1.1."` パターンも SongList から離れた位置に移動し、フォールバック検索(`[song_id=1001, folder]` パターン)が必須になった
 - **`probe-entry` を最初に使う**: 新バージョン調査時は `infst probe-entry --song-id 1001` で構造を把握してから修正に着手する
 - **フィールド解釈はゲーム動作で検証する**: メモリ構造調査で「このオフセットは X だ」と判断したら、ゲームの実際の表示（DJ LEVEL、ノーツ数等）と照合する。全難易度で同一値のフィールドは note count ではなく BPM の可能性が高い
 - **ScoreMap 変更後はパフォーマンス確認**: リンクリスト走査ロジック変更後は初期化時間を計測する。`visited` セット共有、走査範囲拡大がボトルネックになり得る
-- **テキストテーブルと V3 エントリテーブルは別構造**: song_list (テキストテーブル) の 0x000 はローマ字タイトル、V3 日本語タイトルは 0x5B0 にあり 1 エントリずれている。game_id は 0x430。sync はテキストテーブルの game_id + V3 タイトルを使う
-- **song_id ベースの JOIN は信頼できない**: game_id != internal_id のため、Web の charts-lamps 結合は title + difficulty で行う。`build_game_id_index` の EX スコアマッチングは誤マッピングを起こすため sync には使わない
+- **ID とタイトルの対応は実スコアで検証する**: ID を 1 件前のタイトルと組み合わせていたため、`export` と追跡のスコアが 1 曲ずつずれていた。`verify_score_alignment` は理論値を超えるスコアや存在しない譜面のスコアを数え、多ければ書き出しを拒否する
+- **Web の charts-lamps 結合は title + difficulty で行う**
 - **Shift-JIS デコード後は必ず trim**: テキストテーブルのタイトルに末尾スペースが含まれることがあり、title ベース JOIN が失敗する
 - **INFINITAS 未収録曲のフィルタリング**: エントリテーブルにはアーケード専用曲も含まれる。`iidxapi/infinitas/music.json` で INFINITAS 収録曲リストを取得し、normalize 時にフィルタする
 - **Reflux (C# 参照実装) を先に確認する**: メモリ構造の調査で行き詰まったら、`.agent/Reflux/` の実装を確認する。旧バージョンのレイアウト情報が新バージョンの手がかりになる
 
-### IIDX ポインタ構造体
-
-エントリテーブルの約 164KB 前に "IIDX" ASCII ヘッダがある。起動時に検索して `OffsetsCollection.iidx_header` に保存。
-
-| 相対位置 | サイズ | フィールド |
-|---------|--------|-----------|
-| iidx_header - 0x40 | 8 | 現在の曲のエントリへのポインタ (title フィールド = entry + 0x180 を指す) |
-| iidx_header - 0x34 | 4 | 現在の曲の game_id (i32) |
-| iidx_header - 0x14754 | 4 | 未使用（旧: total_notes、現在は CurrentSong + 0x10 を使用） |
-| iidx_header + 0x00 | 4 | "IIDX" ASCII |
-| iidx_header + 0x04 | 4 | entry size (80) |
-| iidx_header + 0x08 | 4 | song count (~1810) |
-
-用途:
-- **game_id → internal_id 解決**: ポインタをたどってエントリの offset 0 を読む
-
 ### CurrentSong 構造体
 
-CurrentSong はオフセット検索で検出される構造体。プレイ中〜リザルト画面で有効。
+プレイ中または直前にプレイした譜面。プレイ開始の直前に書き換わり、次の開始まで残る。JudgeData からの距離は更新で変わる（2026111100 までは 0x1E4、2026121600 は 0x224）ため、`find_current_chart` が中身で探す。見つからない場合は、PlayData の EX SCORE が判定数と一致することだけで記録する。
 
 | Offset | Size | Field |
 |--------|------|-------|
@@ -397,4 +368,4 @@ normalize は難易度表にない INFINITAS 収録の SP☆11/12 譜面を、no
 
 ### TSV フォーマット
 
-tracker.tsv は Column 0 = Song ID, Column 1 = Title。NOTE_COLS/RATING_COLS のインデックスはこれに合わせて調整済み。TSV フォーマット変更時は `load_song_database_from_tsv()` のカラム定数を更新すること。
+tracker.tsv は Column 0 = Song ID, Column 1 = Title。追跡は既存の tracker.tsv を読み戻さない。

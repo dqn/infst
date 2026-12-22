@@ -2,7 +2,9 @@
 
 use serde::Serialize;
 
-use crate::chart::SongInfo;
+use crate::chart::{
+    CurrentChart, SongInfo, fetch_song_database_from_memory_scan, find_current_chart,
+};
 use crate::offset::{OffsetSearcher, OffsetsCollection};
 use crate::process::ReadMemory;
 
@@ -73,7 +75,19 @@ impl StatusInfo {
         let judge_data = validate_judge_data(reader, offsets.judge_data);
         let play_settings = validate_play_settings(reader, offsets.play_settings);
         let play_data = validate_play_data(reader, offsets.play_data);
-        let current_song_offset = validate_current_song(reader, offsets.current_song);
+        // Songs and the current chart are read the way tracking reads them.
+        let song_db = match offsets.effective_layout() {
+            Ok(layout) => fetch_song_database_from_memory_scan(
+                reader,
+                offsets.song_db_address(),
+                layout.entry_size * 5000,
+                layout.entry_size,
+                &layout,
+            ),
+            Err(_) => Default::default(),
+        };
+        let current_chart = find_current_chart(reader, offsets.judge_data, &song_db);
+        let current_song_offset = describe_current_chart(current_chart.as_ref());
         let data_map = validate_data_map(reader, offsets.data_map);
         let unlock_data = validate_unlock_data(reader, offsets.unlock_data);
 
@@ -87,16 +101,13 @@ impl StatusInfo {
             unlock_data,
         };
 
-        // Count songs
-        let stride = if offsets.song_entry_size > 0 {
-            offsets.song_entry_size
-        } else {
-            crate::chart::SongInfo::MEMORY_SIZE
-        };
-        let song_count = count_songs_at_address(reader, offsets.song_list, stride);
-
-        // Get current song info
-        let current_song = get_current_song_info(reader, offsets.current_song, offsets.song_list);
+        let current_song = current_chart.map(|chart| CurrentSongInfo {
+            song_id: chart.song_id,
+            difficulty: chart.difficulty as u8,
+            title: song_db
+                .get(&chart.song_id)
+                .map(|song| song.title.to_string()),
+        });
 
         // Overall validation
         let all_valid = searcher.validate_signature_offsets(offsets);
@@ -107,7 +118,7 @@ impl StatusInfo {
             module_size,
             version,
             offsets: offsets_status,
-            song_count,
+            song_count: song_db.len(),
             current_song,
             all_valid,
         }
@@ -319,43 +330,22 @@ fn validate_play_data<R: ReadMemory>(reader: &R, addr: u64) -> OffsetValidation 
     }
 }
 
-fn validate_current_song<R: ReadMemory>(reader: &R, addr: u64) -> OffsetValidation {
-    if addr == 0 {
-        return OffsetValidation {
-            name: "currentSong".to_string(),
-            address: addr,
-            valid: false,
-            reason: "Address is zero".to_string(),
-        };
-    }
-
-    let song_id = reader.read_i32(addr).unwrap_or(-1);
-    let difficulty = reader.read_i32(addr + 4).unwrap_or(-1);
-
-    // Accept initial state
-    if song_id == 0 && difficulty == 0 {
-        return OffsetValidation {
-            name: "currentSong".to_string(),
-            address: addr,
-            valid: true,
-            reason: "Initial state (zeros)".to_string(),
-        };
-    }
-
-    if crate::chart::GAME_SONG_ID_RANGE.contains(&song_id) && (0..=9).contains(&difficulty) {
-        OffsetValidation {
-            name: "currentSong".to_string(),
-            address: addr,
-            valid: true,
-            reason: format!("Valid: song_id={}, difficulty={}", song_id, difficulty),
-        }
-    } else {
-        OffsetValidation {
-            name: "currentSong".to_string(),
-            address: addr,
-            valid: false,
-            reason: format!("Invalid: song_id={}, difficulty={}", song_id, difficulty),
-        }
+fn describe_current_chart(chart: Option<&CurrentChart>) -> OffsetValidation {
+    let (address, reason) = match chart {
+        Some(chart) => (
+            chart.address,
+            format!(
+                "Valid: song_id={}, difficulty={}, notes={}",
+                chart.song_id, chart.difficulty as u8, chart.total_notes
+            ),
+        ),
+        None => (0, "Not found; expected before the first play".to_string()),
+    };
+    OffsetValidation {
+        name: "currentSong".to_string(),
+        address,
+        valid: chart.is_some(),
+        reason,
     }
 }
 
@@ -443,62 +433,4 @@ fn validate_unlock_data<R: ReadMemory>(reader: &R, addr: u64) -> OffsetValidatio
             ),
         }
     }
-}
-
-fn count_songs_at_address<R: ReadMemory>(reader: &R, addr: u64, entry_stride: usize) -> usize {
-    if addr == 0 {
-        return 0;
-    }
-
-    let mut count = 0;
-    let mut consecutive_failures = 0;
-    const MAX_SONGS: usize = 5000;
-    const MAX_FAILURES: u32 = 10;
-
-    let mut current_addr = addr;
-    while count < MAX_SONGS && consecutive_failures < MAX_FAILURES {
-        match SongInfo::read_from_memory(reader, current_addr) {
-            Ok(Some(song)) if !song.title.is_empty() => {
-                count += 1;
-                consecutive_failures = 0;
-            }
-            _ => {
-                consecutive_failures += 1;
-            }
-        }
-        current_addr += entry_stride as u64;
-    }
-
-    count
-}
-
-fn get_current_song_info<R: ReadMemory>(
-    reader: &R,
-    current_song_addr: u64,
-    song_list_addr: u64,
-) -> Option<CurrentSongInfo> {
-    if current_song_addr == 0 {
-        return None;
-    }
-
-    let song_id = reader.read_i32(current_song_addr).ok()?;
-    let difficulty = reader.read_i32(current_song_addr + 4).ok()?;
-
-    if song_id <= 0 || !(0..=9).contains(&difficulty) {
-        return None;
-    }
-
-    // Try to get title from song database
-    let title = if song_list_addr != 0 {
-        // This is a simplified lookup - in practice we'd use the full song DB
-        None
-    } else {
-        None
-    };
-
-    Some(CurrentSongInfo {
-        song_id: song_id as u32,
-        difficulty: difficulty as u8,
-        title,
-    })
 }

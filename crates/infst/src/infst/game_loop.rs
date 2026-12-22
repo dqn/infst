@@ -10,8 +10,8 @@ use chrono::Utc;
 use tracing::{debug, error, info, warn};
 
 use crate::chart::{
-    ChartInfo, Difficulty, SongInfo, fetch_song_by_id, fetch_song_database_from_memory_scan,
-    get_unlock_states,
+    ChartInfo, CurrentChart, Difficulty, SongInfo, fetch_song_by_id,
+    fetch_song_database_from_memory_scan, find_current_chart, get_unlock_states,
 };
 use crate::config::{check_version_match, find_game_version, polling, retry};
 use crate::error::Result;
@@ -22,6 +22,9 @@ use crate::process::{MemoryReader, ProcessHandle, ReadMemory};
 use crate::score::{Grade, Judge, Lamp, PlayerJudge, RawJudgeData, ScoreMap};
 
 use super::Infst;
+
+/// Poll intervals between score reads when only stored bests are recorded (~15 s).
+const SCORE_REFRESH_TICKS: u64 = 15_000 / timing::GAME_STATE_POLL_INTERVAL_MS;
 
 /// Read a value from memory with a default on error.
 ///
@@ -159,6 +162,37 @@ impl Infst {
             }
         }
 
+        Ok(())
+    }
+
+    /// Record stored bests without following individual plays.
+    ///
+    /// Used when an update has moved the gameplay state. The game stores lamps, EX
+    /// scores and miss counts itself, so new bests still reach the tracker file.
+    pub fn run_scores_only(
+        &mut self,
+        process: &ProcessHandle,
+        shutdown_requested: &AtomicBool,
+    ) -> Result<()> {
+        let reader = MemoryReader::new(process);
+        let mut ticks = 0u64;
+        let mut exported = None;
+        while !shutdown_requested.load(Ordering::SeqCst)
+            && process.is_alive()
+            && verify_memory_access(&reader, process)
+        {
+            if ticks.is_multiple_of(SCORE_REFRESH_TICKS) {
+                self.rescan_song_database(&reader);
+                self.poll_unlock_changes(&reader);
+                self.reload_score_map(&reader);
+                if exported.as_ref() != Some(&self.game_data.score_map) {
+                    self.export_tracker_tsv(&self.config.tracker_path)?;
+                    exported = Some(self.game_data.score_map.clone());
+                }
+            }
+            ticks += 1;
+            thread::sleep(Duration::from_millis(timing::GAME_STATE_POLL_INTERVAL_MS));
+        }
         Ok(())
     }
 
@@ -532,6 +566,14 @@ impl Infst {
 
         let file_path = git_config.repo_path.join(&git_config.file_name);
 
+        if let Err(e) = crate::export::verify_score_alignment(
+            &self.game_data.song_db,
+            &self.game_data.score_map,
+        ) {
+            error!("Scores not exported for git: {}", e);
+            return;
+        }
+
         // Export JSON to the git repo
         if let Err(e) = crate::export::export_tracker_json(
             &file_path,
@@ -755,18 +797,10 @@ impl Infst {
     /// This is used for cross-validation on ResultScreen to ensure
     /// we're reading the correct play data.
     fn handle_playing(&mut self, reader: &MemoryReader) {
-        match self.fetch_current_chart(reader) {
-            Ok((song_id, difficulty)) => {
-                debug!(
-                    "Entering Playing state: song_id={}, difficulty={:?}",
-                    song_id, difficulty
-                );
-                self.current_playing = Some((song_id, difficulty));
-            }
-            Err(e) => {
-                debug!("Failed to fetch current chart on Playing: {}", e);
-                // Keep previous value if any, or None
-            }
+        // Keep the previous value if the chart is not found.
+        if let Some(chart) = self.fetch_current_chart(reader) {
+            debug!("Entering Playing state: {chart:?}");
+            self.current_playing = Some((chart.song_id, chart.difficulty));
         }
     }
 
@@ -798,26 +832,12 @@ impl Infst {
         self.game_data.unlock_state = current_state;
     }
 
-    /// Fetch current chart selection from memory
+    /// Fetch the chart being played, or played last.
     ///
     /// Used during Playing state to capture what chart is being played,
     /// enabling cross-validation when reading play data on ResultScreen.
-    fn fetch_current_chart(&self, reader: &MemoryReader) -> Result<(u32, Difficulty)> {
-        let song_id = reader.read_i32(self.offsets.current_song)?;
-        let diff = reader.read_i32(self.offsets.current_song + 4)?;
-
-        if !crate::chart::GAME_SONG_ID_RANGE.contains(&song_id) {
-            return Err(crate::error::Error::invalid_game_state(
-                "song_id in 1000..=90000",
-                format!("{song_id}"),
-            ));
-        }
-
-        let difficulty = Difficulty::from_u8(diff as u8).ok_or_else(|| {
-            crate::error::Error::invalid_game_state("difficulty in 0..=9", format!("{diff}"))
-        })?;
-
-        Ok((song_id as u32, difficulty))
+    fn fetch_current_chart(&self, reader: &MemoryReader) -> Option<CurrentChart> {
+        find_current_chart(reader, self.offsets.judge_data, &self.game_data.song_db)
     }
 
     /// Fetch play data from memory.
@@ -878,9 +898,14 @@ impl Infst {
         // A finalized result must agree with the current chart and the game's
         // stored EX score. This rejects stale/mixed snapshots during loading or
         // while counts are still changing, including when starting on ResultScreen.
-        let current_chart = self.fetch_current_chart(reader)?;
+        // Without a current chart, a matching nonzero EX score is enough.
+        let current_chart = self.fetch_current_chart(reader);
+        let same_chart = match &current_chart {
+            Some(chart) => (chart.song_id, chart.difficulty) == (song_id, difficulty),
+            None => judge.ex_score() > 0,
+        };
         let stored_ex_score = reader.read_u32(self.offsets.play_data + play::EX_SCORE)?;
-        if current_chart != (song_id, difficulty) || stored_ex_score != judge.ex_score() {
+        if !same_chart || stored_ex_score != judge.ex_score() {
             return Err(crate::error::Error::invalid_game_state(
                 "matching current chart and finalized EX score",
                 format!(
@@ -906,11 +931,11 @@ impl Infst {
         );
 
         // Calculate grade.
-        // V3: entry offset 0x378 contains BPM, not total_notes. Read the
-        // actual total_notes from CurrentSong + 0x10 in memory.
+        // V3: entry offset 0x378 contains BPM, not total_notes. Use
+        // the note count stored with the current chart.
         // Fall back to entry data if available, then to judge note count
         // as last resort.
-        let chart_notes = self.read_current_chart_notes(reader);
+        let chart_notes = current_chart.map_or(0, |chart| chart.total_notes);
         let judge_notes = judge
             .pgreat
             .saturating_add(judge.great)
@@ -1037,25 +1062,6 @@ impl Infst {
             level: 0,
             total_notes: 0,
             unlocked: true,
-        }
-    }
-
-    /// Read total_notes for the currently loaded chart from memory.
-    ///
-    /// The chart's total_notes is stored at CurrentSong + 0x10. This value
-    /// is set by the game when a chart is loaded and remains valid through
-    /// the result screen.
-    fn read_current_chart_notes(&self, reader: &MemoryReader) -> u32 {
-        const TOTAL_NOTES_OFFSET: u64 = 0x10;
-
-        if self.offsets.current_song == 0 {
-            return 0;
-        }
-
-        let addr = self.offsets.current_song + TOTAL_NOTES_OFFSET;
-        match reader.read_i32(addr) {
-            Ok(n) if (1..=10000).contains(&n) => n as u32,
-            _ => 0,
         }
     }
 

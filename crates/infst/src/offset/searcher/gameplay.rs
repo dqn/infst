@@ -60,11 +60,8 @@ impl<R: ReadMemory> OffsetSearcher<'_, R> {
             ));
         }
 
-        let mut addresses = [0; 4];
-        for (index, name) in ["judgeData", "playSettings", "playData", "currentSong"]
-            .iter()
-            .enumerate()
-        {
+        let mut addresses = [0; 3];
+        for (index, name) in ["judgeData", "playSettings", "playData"].iter().enumerate() {
             let entry = signatures
                 .entry(name)
                 .ok_or_else(|| invalid(format!("Missing {name} signature")))?;
@@ -135,18 +132,12 @@ impl<R: ReadMemory> OffsetSearcher<'_, R> {
             addresses[index] = targets[0];
         }
         // Publish only after every structure has an unambiguous reference.
-        [
-            offsets.judge_data,
-            offsets.play_settings,
-            offsets.play_data,
-            offsets.current_song,
-        ] = addresses;
+        [offsets.judge_data, offsets.play_settings, offsets.play_data] = addresses;
         tracing::info!(
-            "Gameplay code targets: judge={:#x}, settings={:#x}, play={:#x}, current={:#x}",
+            "Gameplay code targets: judge={:#x}, settings={:#x}, play={:#x}",
             addresses[0],
             addresses[1],
-            addresses[2],
-            addresses[3]
+            addresses[2]
         );
         Ok(())
     }

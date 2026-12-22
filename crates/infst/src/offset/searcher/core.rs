@@ -87,6 +87,20 @@ impl<'a, R: ReadMemory> OffsetSearcher<'a, R> {
         &mut self,
         signatures: &OffsetSignatureSet,
     ) -> Result<OffsetsCollection> {
+        let (offsets, gameplay) = self.search_tracking_offsets(signatures)?;
+        gameplay?;
+        Ok(offsets)
+    }
+
+    /// Search score data and, separately, gameplay state.
+    ///
+    /// Scores, lamps and unlocks are found from their data, which outlives most
+    /// updates. Gameplay state is found from code, which any rebuild can change.
+    /// A gameplay failure is returned beside usable data offsets.
+    pub fn search_tracking_offsets(
+        &mut self,
+        signatures: &OffsetSignatureSet,
+    ) -> Result<(OffsetsCollection, Result<()>)> {
         debug!("Starting signature-based offset detection...");
         let version = if signatures.version.trim().is_empty() {
             "unknown".to_string()
@@ -112,8 +126,6 @@ impl<'a, R: ReadMemory> OffsetSearcher<'a, R> {
         // In that case, search for the entry table separately.
         self.resolve_song_entry_layout(&mut offsets)?;
 
-        self.search_gameplay_offsets(signatures, &mut offsets)?;
-
         // Phase 6: DataMap / UnlockData (pattern search, using SongList as hint)
         debug!("Phase 6: Searching remaining offsets with patterns...");
         let base = self.reader.base_address();
@@ -129,14 +141,8 @@ impl<'a, R: ReadMemory> OffsetSearcher<'a, R> {
         offsets.unlock_data = self.search_unlock_data_offset(offsets.song_list)?;
         debug!("  UnlockData: 0x{:X}", offsets.unlock_data);
 
-        if !offsets.is_valid() {
-            return Err(Error::offset_search_failed(
-                "Validation failed: some offsets are zero".to_string(),
-            ));
-        }
-
-        debug!("Signature-based offset detection completed successfully");
-        Ok(offsets)
+        let gameplay = self.search_gameplay_offsets(signatures, &mut offsets);
+        Ok((offsets, gameplay))
     }
 
     /// Search offsets required for score export/sync operations.
@@ -321,7 +327,6 @@ impl<'a, R: ReadMemory> OffsetSearcher<'a, R> {
             && detected.judge_data == offsets.judge_data
             && detected.play_settings == offsets.play_settings
             && detected.play_data == offsets.play_data
-            && detected.current_song == offsets.current_song
     }
 
     fn validate_song_layout(&self, offsets: &OffsetsCollection) -> bool {

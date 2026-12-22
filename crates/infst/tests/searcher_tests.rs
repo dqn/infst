@@ -117,34 +117,6 @@ fn test_validate_play_data_invalid_song_id() {
 }
 
 #[test]
-fn test_validate_current_song_valid() {
-    let reader = MockMemoryBuilder::new()
-        .base(0x1000)
-        .with_size(0x100)
-        .write_i32(0, 2500) // song_id
-        .write_i32(4, 5) // difficulty (DPB)
-        .write_i32(8, 500) // field3
-        .build();
-
-    let result = reader.validate_current_song_address(0x1000);
-    assert!(result);
-}
-
-#[test]
-fn test_validate_current_song_power_of_two_rejected() {
-    // Powers of 2 are likely memory artifacts
-    let reader = MockMemoryBuilder::new()
-        .base(0x1000)
-        .with_size(0x100)
-        .write_i32(0, 2048) // song_id = 2^11 (power of 2)
-        .write_i32(4, 3)
-        .write_i32(8, 500)
-        .build();
-    let result = reader.validate_current_song_address(0x1000);
-    assert!(!result);
-}
-
-#[test]
 fn test_validate_data_map_valid() {
     let base = 0x1000u64;
     let table_start = base + 0x100;
@@ -309,10 +281,6 @@ fn accepts_infinitas_exclusive_song_ids_in_gameplay_structures() {
             .write_i32(8, 1695)
             .write_i32(24, 1)
             .build();
-        assert!(
-            reader.validate_current_song_address(0x1000),
-            "CurrentSong {id}"
-        );
         assert!(reader.validate_play_data_address(0x1000), "PlayData {id}");
     }
 }
@@ -328,7 +296,6 @@ fn gameplay_song_ids_still_reject_uninitialized_and_out_of_range_values() {
             .write_i32(8, 1695)
             .write_i32(24, 1)
             .build();
-        assert!(!reader.validate_current_song_address(0x1000));
         assert!(!reader.validate_play_data_address(0x1000));
     }
 }
