@@ -104,7 +104,7 @@ fn _fetch_song_database_bulk<R: ReadMemory>(
         }
 
         let entry = &buffer[offset..offset + layout.entry_size];
-        if entry.iter().any(|&byte| byte != 0) {
+        if !layout.is_unused(entry) {
             layout.validate_entry(entry)?;
         }
         match SongInfo::parse_from_buffer_with_layout(&buffer, offset, layout) {
@@ -183,7 +183,7 @@ fn _fetch_song_database<R: ReadMemory>(
 
         // Read using the detected layout, then fall back to metadata table for song_id
         let entry = reader.read_bytes(address, layout.entry_size)?;
-        if entry.iter().any(|&byte| byte != 0) {
+        if !layout.is_unused(&entry) {
             layout.validate_entry(&entry)?;
         }
         let read_result = SongInfo::parse_entry_with_layout(&entry, layout)?;

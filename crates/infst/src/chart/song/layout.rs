@@ -178,6 +178,20 @@ impl EntryLayout {
         })
     }
 
+    /// A slot without ID, folder, title and levels holds no song.
+    ///
+    /// The game can leave other bytes behind in such a slot.
+    pub(crate) fn is_unused(&self, entry: &[u8]) -> bool {
+        [
+            (self.song_id, 4),
+            (self.folder, 4),
+            (self.title, self.text_encoding.field_size()),
+            (self.levels, 10),
+        ]
+        .into_iter()
+        .all(|(at, len)| entry[at..at + len].iter().all(|&byte| byte == 0))
+    }
+
     pub(crate) fn validate_entry(&self, entry: &[u8]) -> crate::error::Result<()> {
         use crate::{error::Error, process::ByteBuffer};
         let invalid = || {

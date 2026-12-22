@@ -31,6 +31,9 @@ fn game_memory() -> MockMemoryReader {
         put(id_at, &id.to_le_bytes());
         put(id_at + 4, &43u32.to_le_bytes());
     }
+    // The game leaves a started identifier in the slot after the last song.
+    let unused = FIRST_ID + 1099 * STRIDE + 8;
+    memory[unused..unused + 10].copy_from_slice(b"0000000000");
     MockMemoryReader::with_base(memory, BASE)
 }
 
