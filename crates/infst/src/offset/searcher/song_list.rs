@@ -517,7 +517,8 @@ impl<'a, R: ReadMemory> OffsetSearcher<'a, R> {
         let Some(stride) = self.detect_entry_stride(start_addr) else {
             return 0;
         };
-        let Ok(sample) = self.reader.read_bytes(start_addr, stride * 3) else {
+        let record = crate::chart::EntryLayout::record_start(start_addr, stride);
+        let Ok(sample) = self.reader.read_bytes(record, stride * 3) else {
             return 0;
         };
         if crate::chart::EntryLayout::detect_supported(&sample, stride).is_none() {

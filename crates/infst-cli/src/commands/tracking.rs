@@ -263,7 +263,9 @@ fn validate_or_search_offsets(
     }
 }
 
-/// Load song database using various strategies
+/// Load the song database from game memory.
+///
+/// A previous tracker.tsv is not read back: it would carry old mistakes forward.
 fn load_song_database(
     reader: &MemoryReader,
     song_list: u64,
@@ -271,31 +273,8 @@ fn load_song_database(
     layout: &infst::chart::EntryLayout,
     shutdown: &ShutdownSignal,
 ) -> Result<Option<HashMap<u32, SongInfo>>> {
-    let tsv_path = "tracker.tsv";
     // Scan enough entries to cover the full song database (~5000 entries max)
     let scan_size = entry_stride * 5000;
-
-    if std::path::Path::new(tsv_path).exists() {
-        debug!("Building song database from TSV + memory scan...");
-        let db = infst::chart::build_song_database_from_tsv_with_memory_layout(
-            reader, song_list, tsv_path, scan_size, layout,
-        );
-
-        if db.is_empty() {
-            debug!("TSV+memory approach returned empty, trying legacy...");
-            return load_song_database_with_retry(
-                reader,
-                song_list,
-                entry_stride,
-                Some(layout),
-                shutdown,
-            );
-        }
-        return Ok(Some(db));
-    }
-
-    // No TSV, use memory-only approach
-    debug!("No TSV file found, using memory scan...");
     let song_db = infst::chart::fetch_song_database_from_memory_scan(
         reader,
         song_list,
@@ -345,21 +324,6 @@ fn run_tracking_session(
         return Ok(());
     }
 
-    // Search for IIDX header (V3: used to resolve game_id -> internal_id at runtime)
-    if infst.offsets().song_entry_table != 0
-        && let Some((iidx_addr, song_count)) =
-            infst::offset::find_iidx_header(&reader, infst.offsets().song_entry_table)
-    {
-        let mut offsets = infst.offsets().clone();
-        offsets.iidx_header = iidx_addr;
-        offsets.iidx_song_count = song_count;
-        infst.update_offsets(offsets);
-        info!(
-            "IIDX header found at 0x{:X} (song_count={})",
-            iidx_addr, song_count
-        );
-    }
-
     // Load game resources
     let layout = infst.offsets().effective_layout()?;
     let song_db = match load_song_database(
@@ -377,19 +341,6 @@ fn run_tracking_session(
 
     // Load score map (collects game_ids from DataMap)
     let score_map = load_score_map(&reader, infst.offsets().data_map, &song_db);
-
-    // Build game_id -> internal_id mapping (V3: IDs may differ)
-    // Remap score_map from game_id keys to internal_id keys so it matches song_db.
-    let game_id_map = infst::chart::build_game_id_index_with_layout(
-        &reader,
-        infst.offsets().song_db_address(),
-        infst.offsets().entry_stride(),
-        &score_map,
-        &song_db,
-        &layout,
-    );
-    let mut song_db = song_db;
-    infst::chart::apply_game_id_mapping(&mut song_db, &game_id_map);
 
     infst.set_song_db(song_db);
     infst.set_score_map(score_map);

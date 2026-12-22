@@ -19,23 +19,23 @@ mod song_info_read {
     ) -> Vec<u8> {
         let mut buffer = vec![0u8; SongInfo::MEMORY_SIZE];
 
-        // Song ID at offset 0
-        buffer[0..4].copy_from_slice(&(song_id as i32).to_le_bytes());
+        // Song ID at offset 0x628, after the metadata it belongs to
+        buffer[0x628..0x62C].copy_from_slice(&(song_id as i32).to_le_bytes());
 
-        // Folder at offset 4 (i32)
-        buffer[4..8].copy_from_slice(&folder.to_le_bytes());
+        // Folder at offset 0x62C (i32)
+        buffer[0x62C..0x630].copy_from_slice(&folder.to_le_bytes());
 
-        // Title at offset 0x180 (Shift-JIS encoded)
+        // Title at offset 0x178 (Shift-JIS encoded)
         let title_bytes = title.as_bytes();
         let copy_len = title_bytes.len().min(63);
-        buffer[0x180..0x180 + copy_len].copy_from_slice(&title_bytes[..copy_len]);
+        buffer[0x178..0x178 + copy_len].copy_from_slice(&title_bytes[..copy_len]);
 
-        // Levels at offset 0x360 (10 bytes)
-        buffer[0x360..0x36A].copy_from_slice(&levels);
+        // Levels at offset 0x358 (10 bytes)
+        buffer[0x358..0x362].copy_from_slice(&levels);
 
         // BPM is not stored in version 2016051600+ structure
 
-        // Notes at offset 0x378 (10 x u32, 8-byte stride)
+        // Notes at offset 0x370 (10 x u32, 8-byte stride)
         // Skip for now, leave as zeros
 
         buffer
@@ -65,7 +65,7 @@ mod song_info_read {
 
     #[test]
     fn test_read_empty_entry_returns_none() {
-        // Buffer with first 4 bytes = 0 (empty entry)
+        // Buffer with song ID = 0 (empty entry)
         let buffer = vec![0u8; SongInfo::MEMORY_SIZE];
 
         let reader = MockMemoryReader::new(buffer);
@@ -107,16 +107,16 @@ mod fetch_song_by_id_tests {
     fn create_song_entry(song_id: u32, title: &str) -> Vec<u8> {
         let mut buffer = vec![0u8; SongInfo::MEMORY_SIZE];
 
-        // Song ID at offset 0
-        buffer[0..4].copy_from_slice(&(song_id as i32).to_le_bytes());
+        // Song ID at offset 0x628, after the metadata it belongs to
+        buffer[0x628..0x62C].copy_from_slice(&(song_id as i32).to_le_bytes());
 
-        // Folder at offset 4 (i32)
-        buffer[4..8].copy_from_slice(&1i32.to_le_bytes());
+        // Folder at offset 0x62C (i32)
+        buffer[0x62C..0x630].copy_from_slice(&1i32.to_le_bytes());
 
-        // Title at offset 0x180
+        // Title at offset 0x178
         let title_bytes = title.as_bytes();
         let copy_len = title_bytes.len().min(63);
-        buffer[0x180..0x180 + copy_len].copy_from_slice(&title_bytes[..copy_len]);
+        buffer[0x178..0x178 + copy_len].copy_from_slice(&title_bytes[..copy_len]);
 
         buffer
     }
@@ -211,16 +211,16 @@ mod fetch_song_database_tests {
     fn create_song_entry(song_id: u32, title: &str) -> Vec<u8> {
         let mut buffer = vec![0u8; SongInfo::MEMORY_SIZE];
 
-        // Song ID at offset 0
-        buffer[0..4].copy_from_slice(&(song_id as i32).to_le_bytes());
+        // Song ID at offset 0x628, after the metadata it belongs to
+        buffer[0x628..0x62C].copy_from_slice(&(song_id as i32).to_le_bytes());
 
-        // Folder at offset 4 (i32)
-        buffer[4..8].copy_from_slice(&1i32.to_le_bytes());
+        // Folder at offset 0x62C (i32)
+        buffer[0x62C..0x630].copy_from_slice(&1i32.to_le_bytes());
 
-        // Title at offset 0x180
+        // Title at offset 0x178
         let title_bytes = title.as_bytes();
         let copy_len = title_bytes.len().min(63);
-        buffer[0x180..0x180 + copy_len].copy_from_slice(&title_bytes[..copy_len]);
+        buffer[0x178..0x178 + copy_len].copy_from_slice(&title_bytes[..copy_len]);
 
         buffer
     }

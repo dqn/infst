@@ -110,23 +110,31 @@ impl EntryLayout {
     /// Block size used by the legacy Shift-JIS heuristic scanner.
     const TEXT_BLOCK_SIZE: usize = 64;
 
+    /// Record start for an ID at `id_address`.
+    ///
+    /// A record ends with its ID and folder. The bytes after them belong to the
+    /// next song, so pairing an ID with the title behind it is off by one.
+    pub fn record_start(id_address: u64, entry_size: usize) -> u64 {
+        id_address + 8 - entry_size as u64
+    }
+
     /// Returns the explicit V3 profile; runtime readers validate it before use.
     pub fn v3_default() -> Self {
         Self {
             entry_size: 0x630,
             text_encoding: TextEncoding::ShiftJis,
-            song_id: 0x000,
-            folder: 0x004,
-            title: 0x180,
-            levels: 0x360,
-            title_english: Some(0x200),
-            genre: Some(0x240),
-            artist: Some(0x2C0),
-            bpm_notes: Some(0x378),
+            title: 0x178,
+            title_english: Some(0x1F8),
+            genre: Some(0x238),
+            artist: Some(0x2B8),
+            levels: 0x358,
+            bpm_notes: Some(0x370),
             bpm_notes_stride: 8,
             note_counts: None,
-            ex_scores: Some(0x3F0),
-            lamps: Some(0x430),
+            ex_scores: Some(0x3E8),
+            lamps: Some(0x428),
+            song_id: 0x628,
+            folder: 0x62C,
         }
     }
 
@@ -137,16 +145,16 @@ impl EntryLayout {
             Self {
                 entry_size: 0x730,
                 text_encoding: TextEncoding::Utf16Le,
-                song_id: 0,
-                folder: 4,
-                title: 0x180,
-                levels: 0x460,
-                title_english: Some(0x280),
-                genre: Some(0x2c0),
-                artist: Some(0x340),
-                bpm_notes: Some(0x478),
+                title: 0x178,
+                title_english: Some(0x278),
+                genre: Some(0x2b8),
+                artist: Some(0x338),
+                levels: 0x458,
+                bpm_notes: Some(0x470),
                 bpm_notes_stride: 8,
-                note_counts: Some(0x4f0),
+                note_counts: Some(0x4e8),
+                song_id: 0x728,
+                folder: 0x72c,
                 // These fields have not been verified for the UTF-16 version.
                 // Scores must come from ScoreMap rather than guessed offsets.
                 ex_scores: None,
@@ -166,7 +174,7 @@ impl EntryLayout {
                             .iter()
                             .any(|&level| level > 0)
                 })
-                && buffer[..4] != buffer[entry_size..entry_size + 4]
+                && buffer[layout.song_id..][..4] != buffer[entry_size + layout.song_id..][..4]
         })
     }
 
@@ -870,17 +878,17 @@ mod tests {
         let layout = EntryLayout::v3_default();
         // Must match the hardcoded constants in SongInfo
         assert_eq!(layout.entry_size, 0x630);
-        assert_eq!(layout.song_id, 0x000);
-        assert_eq!(layout.folder, 0x004);
-        assert_eq!(layout.title, 0x180);
-        assert_eq!(layout.levels, 0x360);
-        assert_eq!(layout.title_english, Some(0x200));
-        assert_eq!(layout.genre, Some(0x240));
-        assert_eq!(layout.artist, Some(0x2C0));
-        assert_eq!(layout.bpm_notes, Some(0x378));
+        assert_eq!(layout.title, 0x178);
+        assert_eq!(layout.title_english, Some(0x1F8));
+        assert_eq!(layout.genre, Some(0x238));
+        assert_eq!(layout.artist, Some(0x2B8));
+        assert_eq!(layout.levels, 0x358);
+        assert_eq!(layout.bpm_notes, Some(0x370));
         assert_eq!(layout.bpm_notes_stride, 8);
-        assert_eq!(layout.ex_scores, Some(0x3F0));
-        assert_eq!(layout.lamps, Some(0x430));
+        assert_eq!(layout.ex_scores, Some(0x3E8));
+        assert_eq!(layout.lamps, Some(0x428));
+        assert_eq!(layout.song_id, 0x628);
+        assert_eq!(layout.folder, 0x62C);
     }
 
     #[test]

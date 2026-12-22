@@ -27,7 +27,7 @@ impl Layout {
             title: entry.entry_size - anchor + entry.title,
             title_size: entry.text_encoding.field_size(),
             levels: entry.levels - anchor,
-            game_id: entry.entry_size - anchor + entry.song_id,
+            game_id: entry.song_id - anchor,
             encoding: entry.text_encoding,
         }
     }

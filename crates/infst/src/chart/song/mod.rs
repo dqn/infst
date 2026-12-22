@@ -1,5 +1,4 @@
 mod database;
-mod game_id;
 pub mod layout;
 mod scan;
 mod tsv;
@@ -18,7 +17,6 @@ use super::encoding_fixes::{fix_artist_encoding, fix_title_encoding};
 pub use database::{
     fetch_song_database, fetch_song_database_bulk, fetch_song_database_bulk_with_layout,
 };
-pub use game_id::{apply_game_id_mapping, build_game_id_index, build_game_id_index_with_layout};
 pub use layout::{EntryLayout, TextEncoding};
 pub use scan::{
     analyze_metadata_table, build_song_id_title_map, fetch_song_by_id,
@@ -409,44 +407,6 @@ mod tests {
         let song_c = merged.get(&1003).unwrap();
         assert_eq!(song_c.id, 1003);
         assert_eq!(&*song_c.title, "Song C");
-    }
-
-    #[test]
-    fn test_apply_game_id_mapping() {
-        use std::collections::HashMap;
-
-        let mut song_db: HashMap<u32, SongInfo> = HashMap::new();
-        song_db.insert(
-            1001,
-            SongInfo {
-                id: 1001,
-                title: Arc::from("Real Song"),
-                ..Default::default()
-            },
-        );
-        song_db.insert(
-            2001,
-            SongInfo {
-                id: 2001,
-                title: Arc::from("Other Song"),
-                ..Default::default()
-            },
-        );
-
-        let mut mapping: HashMap<u32, u32> = HashMap::new();
-        // game_id 2001 should point to internal_id 1001
-        mapping.insert(2001, 1001);
-
-        apply_game_id_mapping(&mut song_db, &mapping);
-
-        // song_db[2001] should now have the data from song_db[1001]
-        let remapped = song_db.get(&2001).unwrap();
-        assert_eq!(remapped.id, 2001); // id updated to game_id
-        assert_eq!(&*remapped.title, "Real Song"); // data from internal_id 1001
-
-        // Original should be unchanged
-        let original = song_db.get(&1001).unwrap();
-        assert_eq!(&*original.title, "Real Song");
     }
 
     #[test]

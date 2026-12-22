@@ -96,7 +96,9 @@ pub fn run(song_id: i32, pid: Option<u32>) -> Result<()> {
             continue;
         };
         println!("Observed entry stride: {stride:#X} ({stride} bytes)");
-        let sample = reader.read_bytes(entry_addr, stride * 3)?;
+        // The metadata of a song precedes its ID.
+        let record = EntryLayout::record_start(entry_addr, stride);
+        let sample = reader.read_bytes(record, stride * 3)?;
         if let Some(layout) = EntryLayout::detect_supported(&sample, stride) {
             println!("Supported profile; three song entries validated.");
             println!("Encoding: {:?}", layout.text_encoding);

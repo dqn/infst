@@ -175,8 +175,6 @@ mod tests {
             unlock_data: 0x7000,
             song_entry_table: 0,
             song_entry_size: 0,
-            iidx_header: 0,
-            iidx_song_count: 0,
             entry_layout: None,
         };
 
@@ -201,8 +199,6 @@ mod tests {
             unlock_data: 0x7000,
             song_entry_table: 0,
             song_entry_size: 0,
-            iidx_header: 0,
-            iidx_song_count: 0,
             entry_layout: None,
         };
 

@@ -339,18 +339,26 @@ impl<'a, R: ReadMemory> OffsetSearcher<'a, R> {
 
     /// Resolve a supported entry table; never substitute a guessed V3 layout.
     fn resolve_song_entry_layout(&mut self, offsets: &mut OffsetsCollection) -> Result<()> {
-        let entry_addr = if self.detect_entry_stride(offsets.song_list).is_some() {
+        let mut id_addr = if self.detect_entry_stride(offsets.song_list).is_some() {
             offsets.song_list
         } else {
-            let address = self.search_song_list_by_song_id(offsets.song_list)?;
-            offsets.song_entry_table = address;
-            address
+            self.search_song_list_by_song_id(offsets.song_list)?
         };
-        let stride = self.detect_entry_stride(entry_addr).ok_or_else(|| {
+        let stride = self.detect_entry_stride(id_addr).ok_or_else(|| {
             Error::offset_search_failed(
                 "Unknown song entry stride; run probe-entry for diagnostics",
             )
         })?;
+        // The search anchors on ID 1001, but lower IDs can precede it.
+        while let Some(previous) = id_addr.checked_sub(stride as u64)
+            && let Ok(id) = self.reader.read_i32(previous)
+            && let Ok(folder) = self.reader.read_i32(previous + 4)
+            && crate::chart::GAME_SONG_ID_RANGE.contains(&id)
+            && (1..=200).contains(&folder)
+        {
+            id_addr = previous;
+        }
+        let entry_addr = EntryLayout::record_start(id_addr, stride);
         let sample = self.reader.read_bytes(entry_addr, stride * 3)?;
         let layout = EntryLayout::detect_supported(&sample, stride).ok_or_else(|| {
             Error::offset_search_failed(format!(
@@ -361,6 +369,7 @@ impl<'a, R: ReadMemory> OffsetSearcher<'a, R> {
             "  Verified song layout: stride={:#x}, encoding={:?}",
             stride, layout.text_encoding
         );
+        offsets.song_entry_table = entry_addr;
         offsets.song_entry_size = stride;
         offsets.entry_layout = Some(layout);
         Ok(())

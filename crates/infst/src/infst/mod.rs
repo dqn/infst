@@ -195,8 +195,6 @@ pub struct Infst {
     pub(crate) git_thread: Option<JoinHandle<()>>,
     /// Handle for the background API thread to prevent concurrent API requests
     pub(crate) api_thread: Option<JoinHandle<()>>,
-    /// game_id -> internal_id mapping for IIDX pointer aliases.
-    pub(crate) game_id_aliases: HashMap<u32, u32>,
 }
 
 impl Infst {
@@ -234,7 +232,6 @@ impl Infst {
             pending_result_fingerprint: None,
             git_thread: None,
             api_thread: None,
-            game_id_aliases: HashMap::new(),
         }
     }
 
