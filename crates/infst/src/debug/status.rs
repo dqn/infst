@@ -293,7 +293,9 @@ fn validate_play_data<R: ReadMemory>(reader: &R, addr: u64) -> OffsetValidation 
         };
     }
 
-    if (1000..=50000).contains(&song_id) && (0..=9).contains(&difficulty) && (0..=7).contains(&lamp)
+    if crate::chart::GAME_SONG_ID_RANGE.contains(&song_id)
+        && (0..=9).contains(&difficulty)
+        && (0..=7).contains(&lamp)
     {
         OffsetValidation {
             name: "playData".to_string(),
@@ -340,7 +342,7 @@ fn validate_current_song<R: ReadMemory>(reader: &R, addr: u64) -> OffsetValidati
         };
     }
 
-    if (1000..=50000).contains(&song_id) && (0..=9).contains(&difficulty) {
+    if crate::chart::GAME_SONG_ID_RANGE.contains(&song_id) && (0..=9).contains(&difficulty) {
         OffsetValidation {
             name: "currentSong".to_string(),
             address: addr,

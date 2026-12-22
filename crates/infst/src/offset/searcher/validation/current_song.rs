@@ -20,7 +20,7 @@ pub fn validate_current_song_address<R: ReadMemory + ?Sized>(reader: &R, addr: u
     }
 
     // song_id must be in realistic range (IIDX song IDs start from ~1000)
-    if !(1000..=50000).contains(&song_id) {
+    if !crate::chart::GAME_SONG_ID_RANGE.contains(&song_id) {
         return false;
     }
     // Filter out powers of 2 which are likely memory artifacts

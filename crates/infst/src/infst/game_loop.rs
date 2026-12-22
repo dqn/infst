@@ -221,10 +221,12 @@ impl Infst {
 
     /// Handle transition to result screen
     fn handle_result_screen(&mut self, reader: &MemoryReader, from_state: GameState) {
-        // Skip result polling when from_state is Unknown (app just started) -
-        // there's no real play result to capture.
+        // Starting/reconnecting on a result screen must still capture the visible
+        // result. Use the same stable-snapshot polling as a missed Playing event.
         if from_state == GameState::Unknown {
-            debug!("Unknown -> ResultScreen (startup), skipping result polling");
+            self.result_poll_pending = true;
+            self.result_poll_ticks = 0;
+            self.pending_result_fingerprint = None;
             return;
         }
 
@@ -805,9 +807,9 @@ impl Infst {
         let song_id = reader.read_i32(self.offsets.current_song)?;
         let diff = reader.read_i32(self.offsets.current_song + 4)?;
 
-        if !(1000..=50000).contains(&song_id) {
+        if !crate::chart::GAME_SONG_ID_RANGE.contains(&song_id) {
             return Err(crate::error::Error::invalid_game_state(
-                "song_id in 1000..=50000",
+                "song_id in 1000..=90000",
                 format!("{song_id}"),
             ));
         }
@@ -840,9 +842,9 @@ impl Infst {
         let lamp_val = reader.read_i32(self.offsets.play_data + play::LAMP)?;
 
         // Validate ranges before narrowing casts (same pattern as fetch_current_chart)
-        if !(1000..=50000).contains(&song_id_raw) {
+        if !crate::chart::GAME_SONG_ID_RANGE.contains(&song_id_raw) {
             return Err(crate::error::Error::invalid_game_state(
-                "play_data song_id in 1000..=50000",
+                "play_data song_id in 1000..=90000",
                 format!("{song_id_raw}"),
             ));
         }
@@ -873,6 +875,21 @@ impl Infst {
                 format!("{lamp_val}"),
             )
         })?;
+
+        // A finalized result must agree with the current chart and the game's
+        // stored EX score. This rejects stale/mixed snapshots during loading or
+        // while counts are still changing, including when starting on ResultScreen.
+        let current_chart = self.fetch_current_chart(reader)?;
+        let stored_ex_score = reader.read_u32(self.offsets.play_data + play::EX_SCORE)?;
+        if current_chart != (song_id, difficulty) || stored_ex_score != judge.ex_score() {
+            return Err(crate::error::Error::invalid_game_state(
+                "matching current chart and finalized EX score",
+                format!(
+                    "current={current_chart:?}, result=({song_id}, {difficulty:?}), stored_ex={stored_ex_score}, judge_ex={}",
+                    judge.ex_score()
+                ),
+            ));
+        }
 
         // Calculate EX score
         let ex_score = judge.ex_score();

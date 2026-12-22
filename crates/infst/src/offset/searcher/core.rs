@@ -112,25 +112,7 @@ impl<'a, R: ReadMemory> OffsetSearcher<'a, R> {
         // In that case, search for the entry table separately.
         self.resolve_song_entry_layout(&mut offsets)?;
 
-        // Phase 2: JudgeData (relative search from SongList)
-        info!("Phase 2: Searching JudgeData via relative offset from SongList...");
-        offsets.judge_data = self.search_judge_data_near_song_list(offsets.song_list)?;
-        info!("  JudgeData: 0x{:X}", offsets.judge_data);
-
-        // Phase 3: PlaySettings (relative search from JudgeData)
-        info!("Phase 3: Searching PlaySettings via relative offset from JudgeData...");
-        offsets.play_settings = self.search_play_settings_near_judge_data(offsets.judge_data)?;
-        info!("  PlaySettings: 0x{:X}", offsets.play_settings);
-
-        // Phase 4: PlayData (relative search from PlaySettings)
-        info!("Phase 4: Searching PlayData via relative offset from PlaySettings...");
-        offsets.play_data = self.search_play_data_near_play_settings(offsets.play_settings)?;
-        info!("  PlayData: 0x{:X}", offsets.play_data);
-
-        // Phase 5: CurrentSong (relative search from JudgeData)
-        info!("Phase 5: Searching CurrentSong via relative offset from JudgeData...");
-        offsets.current_song = self.search_current_song_near_judge_data(offsets.judge_data)?;
-        info!("  CurrentSong: 0x{:X}", offsets.current_song);
+        self.search_gameplay_offsets(signatures, &mut offsets)?;
 
         // Phase 6: DataMap / UnlockData (pattern search, using SongList as hint)
         debug!("Phase 6: Searching remaining offsets with patterns...");
@@ -326,32 +308,20 @@ impl<'a, R: ReadMemory> OffsetSearcher<'a, R> {
     /// Memory layout can shift slightly between game sessions even with the
     /// same game version. Basic memory access checks only confirm the addresses
     /// are readable, not that they point to the correct structures. This method
-    /// re-searches play_settings from judge_data to detect drift.
+    /// re-resolves all gameplay code references to detect drift.
     pub fn validate_cached_offsets(&self, offsets: &OffsetsCollection) -> bool {
         if !self.validate_basic_memory_access(offsets) {
             return false;
         }
 
-        // Re-verify play_settings via relative search from judge_data.
-        // play_settings/play_data are heap-allocated and can shift between sessions.
-        match self.search_play_settings_near_judge_data(offsets.judge_data) {
-            Ok(found) if found == offsets.play_settings => true,
-            Ok(found) => {
-                debug!(
-                    "Cached play_settings 0x{:X} drifted (fresh search found 0x{:X})",
-                    offsets.play_settings, found
-                );
-                false
-            }
-            Err(_) => {
-                // Cannot verify; on result screen play_settings may not validate.
-                // Fall back to basic validation which already passed.
-                debug!(
-                    "Could not re-verify play_settings from judge_data (may be on result screen)"
-                );
-                true
-            }
-        }
+        // Re-resolve code references so plausible values cannot preserve a stale cache.
+        let mut detected = offsets.clone();
+        self.search_gameplay_offsets(&crate::offset::builtin_signatures(), &mut detected)
+            .is_ok()
+            && detected.judge_data == offsets.judge_data
+            && detected.play_settings == offsets.play_settings
+            && detected.play_data == offsets.play_data
+            && detected.current_song == offsets.current_song
     }
 
     fn validate_song_layout(&self, offsets: &OffsetsCollection) -> bool {

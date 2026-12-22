@@ -3,8 +3,6 @@
 use crate::process::ReadMemory;
 use crate::process::layout::settings;
 
-use super::super::constants::*;
-
 /// Validate if the given address contains valid PlaySettings.
 ///
 /// Memory layout:
@@ -65,7 +63,7 @@ pub fn validate_play_data_address<R: ReadMemory + ?Sized>(reader: &R, addr: u64)
     }
 
     // Require song_id in valid IIDX range (>= 1000)
-    (MIN_SONG_ID..=MAX_SONG_ID).contains(&song_id)
+    crate::chart::GAME_SONG_ID_RANGE.contains(&song_id)
         && (0..=9).contains(&difficulty)
         && (0..=7).contains(&lamp)
 }

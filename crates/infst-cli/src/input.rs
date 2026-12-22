@@ -40,6 +40,28 @@ fn should_shutdown(event: &KeyEvent) -> bool {
     )
 }
 
+/// Prevent text selection in a legacy console from suspending tracking I/O.
+#[cfg(windows)]
+pub fn disable_quick_edit() {
+    use windows::Win32::System::Console::{
+        CONSOLE_MODE, ENABLE_EXTENDED_FLAGS, ENABLE_QUICK_EDIT_MODE, GetConsoleMode, GetStdHandle,
+        STD_INPUT_HANDLE, SetConsoleMode,
+    };
+    // SAFETY: the standard input handle is borrowed, and GetConsoleMode writes
+    // into an initialized value. Redirected/non-console input is left alone.
+    unsafe {
+        if let Ok(handle) = GetStdHandle(STD_INPUT_HANDLE) {
+            let mut mode = CONSOLE_MODE(0);
+            if GetConsoleMode(handle, &mut mode).is_ok() {
+                let mode = (mode | ENABLE_EXTENDED_FLAGS) & !ENABLE_QUICK_EDIT_MODE;
+                if let Err(error) = SetConsoleMode(handle, mode) {
+                    tracing::warn!("Could not disable console Quick Edit: {error}");
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

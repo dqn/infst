@@ -9,7 +9,7 @@
 //!
 //! - [`core`]: Core `OffsetSearcher` structure and basic operations
 //! - [`song_list`]: SongList detection using version string patterns
-//! - [`relative_search`]: Relative offset search from anchor points
+//! - [`gameplay`]: Gameplay addresses from executable code references
 //! - [`data_map`]: DataMap and UnlockData detection
 //! - [`buffer`]: Buffer management and pattern search helpers
 //! - [`interactive`]: User-guided offset discovery workflow
@@ -17,27 +17,19 @@
 //! - [`pattern`]: Pattern search utilities
 //! - [`legacy`]: Legacy signature-based search (feature-gated)
 //!
-//! ## Search Strategy
-//!
-//! The primary search strategy uses SongList as an anchor point:
-//!
-//! 1. **SongList**: Found via "5.1.1." version string pattern
-//! 2. **JudgeData**: Relative offset from SongList (~0x94E3C8 below)
-//! 3. **PlaySettings**: Relative offset from JudgeData (~0x2ACFA8 below)
-//! 4. **PlayData**: Relative offset from PlaySettings (~0x2A0 above)
-//! 5. **CurrentSong**: Relative offset from JudgeData (~0x1E4 above)
-//! 6. **DataMap/UnlockData**: Pattern search with validation
+//! Gameplay structures are resolved from unique RIP-relative references in
+//! executable PE sections. SongList and DataMap use validated data patterns.
 
 mod buffer;
 mod constants;
 mod core;
 mod data_map;
+mod gameplay;
 mod interactive;
 #[cfg(feature = "legacy-signatures")]
 pub mod legacy;
 #[cfg(feature = "legacy-signatures")]
 pub mod pattern;
-mod relative_search;
 #[cfg(feature = "legacy-signatures")]
 pub mod search;
 mod song_list;

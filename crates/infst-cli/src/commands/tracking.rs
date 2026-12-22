@@ -25,6 +25,8 @@ pub fn run(
     git_enabled: bool,
     git_repo: &str,
 ) -> Result<()> {
+    #[cfg(windows)]
+    input::disable_quick_edit();
     let shutdown = setup_shutdown_handler();
     let (initial_offsets, offsets_from_file) = load_initial_offsets(offsets_file);
 

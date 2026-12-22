@@ -19,3 +19,7 @@ pub use song::*;
 pub use text_table::{TextTableEntry, read_text_table};
 pub use types::*;
 pub use unlock::*;
+
+/// Live game IDs include INFINITAS-exclusive songs in the 80000 range.
+/// Keep runtime tracking and synchronized song metadata on the same domain.
+pub const GAME_SONG_ID_RANGE: std::ops::RangeInclusive<i32> = 1000..=90000;

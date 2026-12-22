@@ -182,7 +182,7 @@ API はべき等のため、何度実行しても安全。
 | -------------------- | ------------------------------------------ |
 | `core.rs`            | OffsetSearcher 構造体と基本操作            |
 | `song_list.rs`       | SongList 検索ロジック                      |
-| `relative_search.rs` | 相対オフセット検索（テスト含む）           |
+| `gameplay.rs`        | 実行コード参照によるプレイデータ位置検出           |
 | `data_map.rs`        | DataMap/UnlockData 検索・検証              |
 | `buffer.rs`          | バッファ管理とパターン検索ヘルパー         |
 | `interactive.rs`     | 対話的オフセット検索ワークフロー           |
@@ -231,9 +231,10 @@ API はべき等のため、何度実行しても安全。
 ## 注意事項
 
 - Windows 専用（INFINITAS のメモリを読み取るため）
+- 追跡起動時はコンソールの Quick Edit を無効化する。文字選択で I/O が停止し、リザルトを取り逃すため
 - macOS/Linux ではビルドは通るがメモリ読み取り機能は動作しない
 - Shift-JIS エンコーディング処理あり（日本語タイトル対応）
-- オフセットは相対検索で検出（シグネチャ検索は無効化、後述）
+- プレイデータ位置は実行コードのシグネチャから検出（後述）
 - `offsets.txt` は未使用
 - **このファイルは実装と同期して最新の状態を保つこと**
 
@@ -241,19 +242,16 @@ API はべき等のため、何度実行しても安全。
 
 ### 検索戦略
 
-オフセット検索は**相対オフセット検索**を主軸としている：
+楽曲テーブルはデータパターン、プレイデータは実行コード参照から検出する：
 
 1. **SongList**: 2段階フォールバック
    - 第1段階: `"5.1.1."` パターン検索 + 同期用テーブルのレイアウト・曲数検証。未検出時は従来の song count バリデーション
    - 第2段階（フォールバック）: `[song_id=1001, folder=43]` パターン検索
    - 検出後: **entry stride 自動検出**（次の有効エントリまでの距離を動的計算）
-2. **JudgeData**: SongList からの相対オフセット（-0x94E3C8）で検索
-   - **Cross-validation**: 推論された CurrentSong 位置も検証
-3. **PlaySettings**: JudgeData からの相対オフセット（-0x2ACFA8）で検索
-   - **Cross-validation**: 推論された PlayData 位置も検証
-4. **PlayData**: PlaySettings からの相対オフセット（+0x2A0）で検索
-5. **CurrentSong**: JudgeData からの相対オフセット（+0x1E4）で検索
-6. **DataMap/UnlockData**: パターン検索
+2. **JudgeData / PlaySettings / PlayData / CurrentSong**: PE の実行可能セクション内でシグネチャを検索し、RIP 相対参照から位置を解決する。候補が一意でなければエラーにする
+3. **DataMap/UnlockData**: パターン検索
+
+キャッシュ再利用時もプレイデータの参照先を再検出し、4 つの位置すべてを照合する。更新対応時は [メモリレイアウト対応手順](docs/memory-layouts.md) に従い、ゲームのリザルトと実値を照合する。
 
 ### Entry Stride 自動検出
 
@@ -288,40 +286,11 @@ API はべき等のため、何度実行しても安全。
 
 検出失敗時は `EntryLayout::v3_default()` にフォールバック（従来のハードコード値と同等）。
 
-### シグネチャ検索の無効化
+### プレイデータ検出の注意
 
-シグネチャ（AOB）検索は **Version 2 (2026012800) で完全に機能しなくなった**ため無効化した：
+2026111100 では相対探索が JudgeData を 16 バイト後方に誤検出し、CurrentSong のノーツ数を曲 ID として採用した。判定数・設定値が範囲内というだけでは位置の証拠にならない。`gameplay_offsets_tests.rs` はこの誤検出、未プレイ状態、シグネチャ欠落・曖昧性を検証する。
 
-| シグネチャ | Version 2 での検索結果 |
-|-----------|----------------------|
-| judgeData | 0件 |
-| playSettings | 0件 |
-| currentSong | 0件 |
-
-コードは将来のために残しているが、デフォルトでは使用しない。
-
-### 相対オフセットの定数値
-
-バージョン間での相対オフセット差分（Version 1 → Version 2 → Version 3）：
-
-| 関係 | Version 1 | Version 2 | Version 3 | 定数値 | 検索範囲 |
-|------|-----------|-----------|-----------|--------|---------|
-| SongList - JudgeData | 0x94E374 | 0x94E4B4 | 0x94E684 | **0x94E684** | ±64KB |
-| JudgeData - PlaySettings | 0x2ACEE8 | 0x2ACFA8 | 0x2AD058 | **0x2AD058** | ±512B |
-| PlayData - PlaySettings | 0x2C0 | 0x2A0 | 0x2D0 | **0x2D0** | ±256B |
-| CurrentSong - JudgeData | 0x1E4 | 0x1E4 | 0x1E4 | 0x1E4 | ±256B |
-
-**注意**: 定数値は Version 3 に合わせて更新済み。検索範囲を狭めることで誤検出を防止。
-
-### バリデーション戦略
-
-オフセット検出の信頼性を高めるため、以下のバリデーションを実施：
-
-1. **JudgeData**: 判定データ領域（72バイト）が all zeros または妥当な範囲内
-2. **PlaySettings**: 設定値が有効範囲内 + song_select_marker チェック
-3. **PlayData**: song_id が 1000-50000 の範囲内（all zeros は拒否）
-4. **CurrentSong**: song_id が有効範囲内 + 2のべき乗を除外（all zeros は拒否）
-5. **Cross-validation**: 関連オフセット同士の整合性を検証
+`CodeSignature.disp_offset` は命令先頭からのオフセット。PlaySettings のシグネチャは P1 の分岐まで含め、P2 の類似コードと区別する。旧相対探索へのフォールバックは行わない。
 
 ### SongEntry 構造体のバージョン履歴
 
@@ -359,8 +328,8 @@ Version 3 のフィールドレイアウト:
 2. `cargo run --features debug-tools -- status` でオフセット検出状態を確認
 3. 検出されたオフセットと `.agent/offsets-*.txt` の期待値を比較
 4. フィールドオフセットが変わった場合は `chart/song.rs` の定数を更新
-5. 相対オフセット差分が検索範囲を超える場合は `constants.rs` の定数を更新
-6. バリデーションが誤検出を起こす場合は検索範囲を狭める
+5. プレイデータ位置が変わった場合は実行コードの参照先と実値を照合し、必要なら `signature.rs` のシグネチャを更新
+6. 回帰テストと実機のリザルト照合を行い、キャッシュ再利用時にも正しい位置になることを確認
 
 ### 過去の教訓
 
@@ -409,7 +378,7 @@ CurrentSong はオフセット検索で検出される構造体。プレイ中�
 
 ### V3 ゲーム状態検出
 
-V3 では `STATE_MARKER_1` (judge_data + 0xD8) がプレイ中に 1 にならないことがある。SongSelect のスティック・ロジックは `song_select_marker == 1` の間のみ有効にし、0 になったら ResultScreen への遷移を許可する。SongSelect → ResultScreen の直接遷移ではデータが stale なのでスキップする。
+V3 では `STATE_MARKER_1` (judge_data + 0xD8) がプレイ中に 1 にならないことがある。SongSelect のスティック・ロジックは `song_select_marker == 1` の間のみ有効にし、0 になったら ResultScreen への遷移を許可する。SongSelect → ResultScreen の直接遷移やリザルト画面での起動時は安定した結果をポーリングする。CurrentSong の曲 ID・難易度と PlayData の EX SCORE が判定数と一致してから記録する。ゲーム側の曲 ID は `GAME_SONG_ID_RANGE`（1000〜90000）で検証し、80000 番台の INFINITAS 専用曲も扱う。
 
 ### Web Sync アーキテクチャ
 

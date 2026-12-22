@@ -58,3 +58,31 @@ Regression coverage lives in `layout_compatibility_tests.rs`,
 `text_table_tests.rs`, and `searcher_tests.rs`. It includes both text encodings,
 UTF-16 song parsing, unknown strides, corruption after the initial sample,
 duplicate/missing IDs, missing titles, and the observed reserved terminal slot.
+
+## Gameplay code references
+
+`OffsetSearcher::search_gameplay_offsets` scans executable sections from the PE
+section table, resolves RIP-relative displacements, and requires one distinct
+in-image target for each gameplay structure. Missing or ambiguous references
+abort initialization. It does not fall back to plausible score/option values.
+Cached gameplay addresses are re-resolved before reuse.
+
+The 2026111100 regression confused CurrentSong's note count with a song ID and
+selected JudgeData 16 bytes too late. A result with judgments
+`766/368/141/4/18`, EX score `1900`, misses `22`, combo breaks `11`, and
+FAST/SLOW `349/160` establishes the correct layout. The fixture retains only
+relevant instruction/data excerpts, with code relocated into a synthetic PE.
+`gameplay_offsets_tests.rs` also covers startup with zeroed data, missing or
+ambiguous references, and invalid executable-section bounds.
+
+`CodeSignature.disp_offset` is relative to the instruction start, not the pattern
+start. The P1 settings signature includes its branch to distinguish the similar
+P2 code. Changing signatures still requires comparison with real gameplay;
+resolving an address does not prove that its fields retained their meaning.
+
+Live game IDs use `GAME_SONG_ID_RANGE` (`1000..=90000`), including
+the observed runtime ID `80044`. Tracking, gameplay
+validation, and sync metadata must agree on that range. A result snapshot must
+match CurrentSong's ID/difficulty and PlayData's stored EX score before it can
+be recorded. Starting on a result screen uses the same stable polling path,
+so a visible result is captured without requiring another play.

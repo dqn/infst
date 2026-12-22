@@ -1,41 +1,5 @@
-//! Search-related constants for offset detection
-//!
-//! # Search Strategy
-//!
-//! The offset searcher uses SongList as the primary anchor point, then finds other
-//! offsets via relative positions. This approach is reliable because:
-//!
-//! 1. SongList detection uses song count validation (>= 1000 songs)
-//! 2. Relative offsets between structures are stable across game versions
-//! 3. JudgeData is found relative to SongList, avoiding false positives
-//!
-//! # Offset Relationships
-//!
-//! ```text
-//!                        Memory Layout (approximate)
-//! ┌─────────────────────────────────────────────────────────┐
-//! │                                      SongList ◄──(1)    │
-//! │                                          │               │
-//! │                                          │ ~0x94E000     │
-//! │                                          ▼               │
-//! │  PlaySettings  ◄──── 0x2ACEE8 ────► JudgeData ◄──(2)    │
-//! │       │                                  │               │
-//! │       │ 0x2C0                           │ 0x160         │
-//! │       ▼                                  ▼               │
-//! │   PlayData ◄──(4)                   CurrentSong ◄──(5)  │
-//! │       ▲                                                  │
-//! │       │                                                  │
-//! │  (3)──┘                                                  │
-//! └─────────────────────────────────────────────────────────┘
-//!
-//! Detection order: (1) SongList → (2) JudgeData → (3) PlaySettings →
-//!                  (4) PlayData → (5) CurrentSong
-//! ```
-//!
-//! # Historical Analysis
-//!
-//! These values are derived from analysis of 9 game versions and remain
-//! remarkably stable across updates.
+//! Data-search bounds and historical relationships used for diagnostics.
+//! Gameplay addresses are resolved from code references, not these distances.
 
 /// Initial buffer size for memory search (2MB)
 pub const INITIAL_SEARCH_SIZE: usize = 2 * 1024 * 1024;

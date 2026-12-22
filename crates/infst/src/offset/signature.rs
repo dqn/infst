@@ -104,23 +104,23 @@ pub fn builtin_signatures() -> OffsetSignatureSet {
                     addend: -0xD5BC,
                 }],
             },
-            // judgeData: 新パターン (両バイナリで動作)
+            // JudgeData reset routine; displacement is relative to its third MOV.
             OffsetSignatureEntry {
                 name: "judgeData".to_string(),
                 signatures: vec![CodeSignature {
                     pattern: "33 C0 48 8D 0D ?? ?? ?? ?? 66 89 05 ?? ?? ?? ?? 48 89 05 ?? ?? ?? ?? 48 89 05 ?? ?? ?? ??".to_string(),
                     instr_offset: 23,
-                    disp_offset: 26,
+                    disp_offset: 3,
                     instr_len: 7,
                     deref: false,
                     addend: 0,
                 }],
             },
-            // playSettings: 短縮パターン (両バイナリで動作)
+            // P1 settings branch; the trailing JMP distinguishes the similar P2 code.
             OffsetSignatureEntry {
                 name: "playSettings".to_string(),
                 signatures: vec![CodeSignature {
-                    pattern: "89 2D ?? ?? ?? ?? EB 0C 48 8D 0D".to_string(),
+                    pattern: "89 2D ?? ?? ?? ?? EB 0C 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 85 C0 74 ?? 48 8D 0D ?? ?? ?? ?? EB".to_string(),
                     instr_offset: 0,
                     disp_offset: 2,
                     instr_len: 6,
@@ -128,7 +128,7 @@ pub fn builtin_signatures() -> OffsetSignatureSet {
                     addend: 0x4,
                 }],
             },
-            // playData: 短縮パターン (両バイナリで動作)
+            // PlayData result write.
             OffsetSignatureEntry {
                 name: "playData".to_string(),
                 signatures: vec![CodeSignature {
@@ -140,7 +140,7 @@ pub fn builtin_signatures() -> OffsetSignatureSet {
                     addend: 0,
                 }],
             },
-            // currentSong: 新パターン (両バイナリで動作、addend 更新)
+            // CurrentSong initialization; the chart tuple is 0x120 bytes after the base.
             OffsetSignatureEntry {
                 name: "currentSong".to_string(),
                 signatures: vec![CodeSignature {

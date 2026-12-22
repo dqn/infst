@@ -25,4 +25,4 @@ ureq = { version = "3", features = ["json"] }
 flate2 = "1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows.workspace = true
+windows = { workspace = true, features = ["Win32_System_Console"] }

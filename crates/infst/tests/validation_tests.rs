@@ -306,7 +306,7 @@ mod play_data {
         let reader = MockMemoryBuilder::new()
             .base(0x1000)
             .with_size(0x100)
-            .write_i32(0, 50000) // max valid song_id
+            .write_i32(0, 90000) // max valid song_id
             .write_i32(4, 9) // max difficulty
             .write_i32(24, 7) // lamp (FC)
             .build();
@@ -340,11 +340,11 @@ mod play_data {
     }
 
     #[test]
-    fn invalid_song_id_above_50000() {
+    fn invalid_song_id_above_90000() {
         let reader = MockMemoryBuilder::new()
             .base(0x1000)
             .with_size(0x100)
-            .write_i32(0, 60000) // Invalid: > 50000
+            .write_i32(0, 90001) // Invalid: > 90000
             .write_i32(4, 3)
             .write_i32(24, 5)
             .build();

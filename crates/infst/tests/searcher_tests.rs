@@ -300,3 +300,39 @@ fn finds_utf16_song_table_after_game_update() {
         0x140001000
     );
 }
+
+#[test]
+fn accepts_infinitas_exclusive_song_ids_in_gameplay_structures() {
+    // The observed live game ID is 80044; 50000 was not a valid upper bound.
+    for id in [80044, 90000] {
+        let reader = MockMemoryBuilder::new()
+            .base(0x1000)
+            .with_size(64)
+            .write_i32(0, id)
+            .write_i32(4, 3)
+            .write_i32(8, 1695)
+            .write_i32(24, 1)
+            .build();
+        assert!(
+            reader.validate_current_song_address(0x1000),
+            "CurrentSong {id}"
+        );
+        assert!(reader.validate_play_data_address(0x1000), "PlayData {id}");
+    }
+}
+
+#[test]
+fn gameplay_song_ids_still_reject_uninitialized_and_out_of_range_values() {
+    for id in [-1, 0, 999, 90001] {
+        let reader = MockMemoryBuilder::new()
+            .base(0x1000)
+            .with_size(64)
+            .write_i32(0, id)
+            .write_i32(4, 3)
+            .write_i32(8, 1695)
+            .write_i32(24, 1)
+            .build();
+        assert!(!reader.validate_current_song_address(0x1000));
+        assert!(!reader.validate_play_data_address(0x1000));
+    }
+}

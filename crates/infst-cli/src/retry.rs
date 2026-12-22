@@ -135,8 +135,8 @@ pub fn search_offsets_with_retry(
                     offsets.version = version.clone();
                 }
 
-                // search_all_with_signatures already validates each offset individually
-                // (song count, judge data markers, play settings ranges, etc.)
+                // search_all_with_signatures validates song metadata and resolves
+                // unique gameplay code references
                 // so we only need to check that all offsets are non-zero
                 if offsets.is_valid() {
                     return Ok(Some(offsets));

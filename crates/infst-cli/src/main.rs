@@ -13,6 +13,10 @@ use cli::{Args, Command};
 use tracing_subscriber::EnvFilter;
 
 fn main() -> Result<()> {
+    // Native Windows consoles require VT processing for our ANSI-colored output.
+    #[cfg(windows)]
+    crossterm::ansi_support::supports_ansi();
+
     let args = Args::parse();
     init_logging();
 

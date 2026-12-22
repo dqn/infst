@@ -53,7 +53,7 @@ impl Layout {
                 && !title.chars().any(char::is_control)
                 && levels.iter().all(|&level| level <= 12)
                 && levels.iter().any(|&level| level > 0)
-                && (1000..=90000).contains(&id)
+                && super::GAME_SONG_ID_RANGE.contains(&(id as i32))
         })
     }
 }
@@ -143,7 +143,7 @@ pub fn read_text_table<R: ReadMemory>(
             "Unsupported song text table: entry {i} has invalid difficulty levels"
         );
         ensure!(
-            (1000..=90000).contains(&game_id),
+            super::GAME_SONG_ID_RANGE.contains(&(game_id as i32)),
             "Unsupported song text table: entry {i} has invalid score-map ID {game_id}"
         );
         ensure!(

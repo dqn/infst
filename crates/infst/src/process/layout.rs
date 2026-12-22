@@ -102,6 +102,7 @@ pub mod play {
 
     pub const SONG_ID: u64 = 0;
     pub const DIFFICULTY: u64 = WORD;
+    pub const EX_SCORE: u64 = WORD * 2;
     pub const LAMP: u64 = WORD * 6;
 }
 
