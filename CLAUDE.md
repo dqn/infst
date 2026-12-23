@@ -121,10 +121,10 @@ infst export -f json
 infst sync
 
 # エンドポイントとトークンを明示指定
-infst sync --endpoint https://infst.oidehosp.me --token <TOKEN>
+infst sync --endpoint https://infst.dqn270.workers.dev --token <TOKEN>
 
 # 環境変数で指定
-INFST_API_ENDPOINT=https://infst.oidehosp.me INFST_API_TOKEN=<TOKEN> infst sync
+INFST_API_ENDPOINT=https://infst.dqn270.workers.dev INFST_API_TOKEN=<TOKEN> infst sync
 ```
 
 ### オプション

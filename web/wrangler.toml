@@ -2,15 +2,15 @@ name = "infst"
 main = "src/index.ts"
 compatibility_date = "2025-12-01"
 
-routes = [
-  { pattern = "infst.oidehosp.me", custom_domain = true }
-]
+# Served only at https://infst.dqn270.workers.dev
+workers_dev = true
+preview_urls = false
 
 [triggers]
 crons = ["0 3 * * *"]
 
 [vars]
-APP_URL = "https://infst.oidehosp.me"
+APP_URL = "https://infst.dqn270.workers.dev"
 # JWT_SECRET and ADMIN_TOKEN must be set via `wrangler secret put`
 # For local dev, create a .dev.vars file with: JWT_SECRET=dev-secret
 

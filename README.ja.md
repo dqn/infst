@@ -5,7 +5,7 @@
 
 beatmania IIDX INFINITAS のリアルタイムスコアトラッカー。
 
-**Web サービス:** <https://infst.oidehosp.me> ([使い方](https://infst.oidehosp.me/guide))
+**Web サービス:** <https://infst.dqn270.workers.dev> ([使い方](https://infst.dqn270.workers.dev/guide))
 
 ## 機能
 

@@ -2,6 +2,9 @@
 
 use clap::{Parser, Subcommand};
 
+/// Web service used when no endpoint is given or saved.
+pub const DEFAULT_ENDPOINT: &str = "https://infst.dqn270.workers.dev";
+
 #[derive(Parser)]
 #[command(name = "infst")]
 #[command(about = "INFINITAS score tracker", version)]
@@ -172,7 +175,7 @@ pub enum Command {
         #[arg(
             long,
             env = "INFST_API_ENDPOINT",
-            default_value = "https://infst.oidehosp.me"
+            default_value = DEFAULT_ENDPOINT
         )]
         endpoint: String,
     },
@@ -190,7 +193,7 @@ pub enum Command {
     },
     /// Open the web interface in the default browser
     Web {
-        /// API endpoint URL (defaults to saved credentials or https://infst.oidehosp.me)
+        /// API endpoint URL (defaults to saved credentials or the infst web service)
         #[arg(long, env = "INFST_API_ENDPOINT")]
         endpoint: Option<String>,
     },
@@ -271,4 +274,24 @@ pub enum ValidateTarget {
         #[arg(long)]
         pid: Option<u32>,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A push to main deploys `web/wrangler.toml`, and a config that lists only
+    /// custom domains turns the workers.dev address off.
+    #[test]
+    fn default_endpoint_is_where_the_worker_is_deployed() {
+        let config: toml::Table = include_str!("../../../web/wrangler.toml").parse().unwrap();
+
+        assert_eq!(
+            config.get("workers_dev").and_then(|v| v.as_bool()),
+            Some(true)
+        );
+        assert!(!config.contains_key("routes"));
+        assert_eq!(config["vars"]["APP_URL"].as_str(), Some(DEFAULT_ENDPOINT));
+        assert!(DEFAULT_ENDPOINT.ends_with(".workers.dev"));
+    }
 }

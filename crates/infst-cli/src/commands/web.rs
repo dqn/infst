@@ -3,8 +3,7 @@
 use anyhow::{Context, Result};
 
 use super::login::load_credentials;
-
-const DEFAULT_ENDPOINT: &str = "https://infst.oidehosp.me";
+use crate::cli::DEFAULT_ENDPOINT;
 
 pub fn run(endpoint: Option<&str>) -> Result<()> {
     let url = match endpoint {

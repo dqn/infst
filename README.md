@@ -7,7 +7,7 @@
 
 A real-time score tracker for beatmania IIDX INFINITAS.
 
-**Web service:** <https://infst.oidehosp.me> ([Guide](https://infst.oidehosp.me/guide))
+**Web service:** <https://infst.dqn270.workers.dev> ([Guide](https://infst.dqn270.workers.dev/guide))
 
 ## Features
 
